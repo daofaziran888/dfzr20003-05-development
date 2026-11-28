@@ -77,5 +77,34 @@ npm run dev
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
 
+## 巡展批量调拨与逐件交接（跨模块：展览策划 × 作品创作）
+
+策展人按借展展品清单成组发起批量调拨，作品创作台凭逐件交接签单办理实物交接。
+领域规则集中在 `backend/app/services/loan_transfer.py`，路由为 `backend/app/routers/loan.py`
+（前缀 `/api/loan`），前端页面为「巡展调拨」（路由 `/loan-transfer`，
+`frontend/src/views/LoanTransferView.vue`）。
+
+规则要点：
+
+- 同一件实物展期冲突时只能由一场展览接收，冲突即整单拒收，不产生任何签单。
+- 每件实物一张逐件交接签单，状态流转：待交付 → 在途 → 已签收（在展）；
+  在途件可退回，仅解除该件自身的在途安排，同组已签收展品仍算在展。
+- 同一批清单重传幂等：沿用原调拨单与原交接凭据编号，已签收件无须再签。
+- 已退回签单可补件，替代实物沿用原凭据编号，并锁定同一次巡展安排。
+
+主要接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/loan/artifacts` | 实物台账（编号、当前持有方） |
+| GET | `/api/loan/exhibitions` | 可调拨展览及展期 |
+| POST | `/api/loan/batches` | 按清单成组提交批量调拨（同清单重传幂等） |
+| GET | `/api/loan/batches` | 调拨单及逐件签单总览 |
+| GET | `/api/loan/notes` | 创作台逐件交接签单工作台（可按状态筛选） |
+| POST | `/api/loan/notes/{id}/deliver` | 凭签单交付实物（在途） |
+| POST | `/api/loan/notes/{id}/receive` | 场馆当日收件确认（签收，已签件幂等） |
+| POST | `/api/loan/notes/{id}/return` | 退回单件，仅解除该件在途安排 |
+| POST | `/api/loan/notes/supplement` | 退回后补件，沿用原凭据编号 |
+
 领域：应用开发
 子方向：web前端
